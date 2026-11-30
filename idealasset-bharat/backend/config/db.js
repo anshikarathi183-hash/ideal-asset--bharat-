@@ -28,8 +28,11 @@ async function connectDatabase() {
   }
 
   const hasDbInUri = /mongodb(?:\+srv)?:\/\/[^/]+\/[^?]+/.test(mongoUri);
+  const isProd = process.env.NODE_ENV === "production";
   const connectOptions = {
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: isProd ? 30000 : 5000,
+    connectTimeoutMS: isProd ? 30000 : 10000,
+    socketTimeoutMS: isProd ? 45000 : 20000,
     ...(hasDbInUri ? {} : { dbName: process.env.MONGO_DB_NAME || "idealasset_bharat" }),
   };
 

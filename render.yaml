@@ -2,16 +2,23 @@ services:
   - type: web
     name: idealasset-bharat-api
     runtime: node
+    plan: free
+    region: singapore
     rootDir: idealasset-bharat/backend
-    buildCommand: npm install
+    buildCommand: npm install --production=false
     startCommand: npm start
     healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PORT
+        value: 10000
       - key: MONGO_URI
         sync: false
+      - key: MONGO_DB_NAME
+        value: idealasset_bharat
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: CORS_ORIGIN
         sync: false
