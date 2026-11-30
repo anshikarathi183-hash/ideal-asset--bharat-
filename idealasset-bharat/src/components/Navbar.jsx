@@ -1,5 +1,4 @@
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useState } from 'react'
 
 export default function Header({ onNotificationsClick }) {
   const navigate = useNavigate()

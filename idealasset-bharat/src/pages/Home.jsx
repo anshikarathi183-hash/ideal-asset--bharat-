@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiRequest, resolveMediaUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
-const topPicks = [
+const fallbackTopPicks = [
   {
     id: 1,
     title: 'City Public School Classroom',
@@ -64,12 +66,13 @@ const topPicks = [
   },
 ];
 
-const trendingSpaces = [
+const fallbackTrendingSpaces = [
   {
     id: 1,
     title: 'AID Delhi Science Lab',
     location: 'Sector 36, Gurgaon',
     price: 344,
+    unit: 'hour',
     image: '/science-lab.jpg',
     rating: 4.9,
   },
@@ -78,6 +81,7 @@ const trendingSpaces = [
     title: 'Central Science Academy',
     location: 'Sector 46, Gurgaon',
     price: 500,
+    unit: 'hour',
     image: '/classroom.jpg',
     rating: 4.7,
   },
@@ -86,6 +90,7 @@ const trendingSpaces = [
     title: 'City College Auditorium',
     location: 'Sector 10, Gurgaon',
     price: 900,
+    unit: 'hour',
     image: '/auditorium.jpg',
     rating: 4.8,
   },
@@ -94,10 +99,21 @@ const trendingSpaces = [
     title: 'Maneera Conference Hall',
     location: 'Sohna Road, Gurgaon',
     price: 700,
+    unit: 'hour',
     image: '/conference-hall.jpg',
     rating: 4.8,
   },
 ];
+
+const CATEGORY_COLORS = {
+  Classroom: 'bg-green-100 text-green-700',
+  Library: 'bg-amber-100 text-amber-700',
+  'Science Lab': 'bg-blue-100 text-blue-700',
+  'Sports Ground': 'bg-emerald-100 text-emerald-700',
+  Auditorium: 'bg-purple-100 text-purple-700',
+  'Conference Hall': 'bg-purple-100 text-purple-700',
+  'Community Hall': 'bg-orange-100 text-orange-700',
+};
 
 const categories = [
   {
@@ -151,14 +167,71 @@ const chipCategories = [
   { label: 'More', icon: 'more_horiz', iconBg: 'bg-gray-100', iconColor: 'text-gray-600', activeBg: 'bg-gray-600' },
 ];
 
+function mapAssetToHomeCard(asset) {
+  return {
+    id: asset._id,
+    _id: asset._id,
+    raw: asset,
+    title: asset.title,
+    location: asset.location?.displayLocation || asset.location?.city || 'India',
+    price: asset.pricing?.amount ?? 0,
+    unit: asset.pricing?.unit || 'hour',
+    availability: asset.bookingConditions?.operatingHours || asset.availabilityStatus || 'Available Now',
+    image: resolveMediaUrl(asset.images?.[0]),
+    rating: asset.rating || 4.8,
+    category: asset.category,
+    categoryColor: CATEGORY_COLORS[asset.category] || 'bg-green-100 text-green-700',
+  };
+}
+
 const Home = () => {
   const navigate = useNavigate();
+  const { isAuthenticated, user } = useAuth();
   const [activeChip, setActiveChip] = useState('Classrooms');
   const [location, setLocation] = useState('Gurgaon, Haryana');
   const [savedItems, setSavedItems] = useState({});
+  const [topPicks, setTopPicks] = useState(fallbackTopPicks);
+  const [trendingSpaces, setTrendingSpaces] = useState(fallbackTrendingSpaces);
 
-  const toggleSave = (id) => {
+  useEffect(() => {
+    let ignore = false;
+    apiRequest('/api/assets?limit=12')
+      .then((data) => {
+        if (ignore || !data?.assets?.length) return;
+        const mapped = data.assets.map(mapAssetToHomeCard);
+        setTopPicks(mapped.slice(0, 5));
+        setTrendingSpaces(mapped.slice(0, 4));
+      })
+      .catch(() => {
+        // Keep fallback cards when backend is unavailable
+      });
+    return () => { ignore = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.savedAssets?.length) return;
+    const initial = {};
+    user.savedAssets.forEach((assetId) => {
+      initial[assetId] = true;
+    });
+    setSavedItems((prev) => ({ ...prev, ...initial }));
+  }, [user]);
+
+  const toggleSave = async (id) => {
     setSavedItems(prev => ({ ...prev, [id]: !prev[id] }));
+    if (isAuthenticated && typeof id === 'string' && id.length === 24) {
+      try {
+        await apiRequest(`/api/auth/saved-assets/${id}`, { method: 'PUT' });
+      } catch {
+        // Keep optimistic UI state on transient errors
+      }
+    }
+  };
+
+  const openAsset = (space) => {
+    navigate(`/asset/${space._id || space.id}`, {
+      state: space.raw ? { asset: space.raw } : undefined,
+    });
   };
 
   return (
@@ -167,7 +240,6 @@ const Home = () => {
       {/* ── Hero Banner ── */}
       <section className="bg-gradient-to-br from-[#f0faf4] via-[#eaf7ed] to-[#e8f5e9] border-b border-green-100 overflow-hidden">
         <div className="max-w-6xl mx-auto px-4 pt-6 pb-0 flex flex-col md:flex-row items-stretch gap-4">
-          {/* Left: Text content — full width on mobile, 45% on desktop */}
           <div className="w-full md:flex-1 flex flex-col justify-center py-2 md:py-6">
             <h1 className="text-2xl md:text-3xl font-bold text-gray-800 leading-tight mb-2">
               Book affordable institutional<br />spaces in your district
@@ -184,7 +256,6 @@ const Home = () => {
             </button>
           </div>
 
-          {/* Right: Real photo — full width on mobile, 55% on desktop */}
           <div className="w-full md:w-[55%] h-48 md:h-56 rounded-xl overflow-hidden shadow-md flex-shrink-0">
             <img
               src="https://images.unsplash.com/photo-1562774053-701939374585?w=900&q=80&fit=crop"
@@ -199,8 +270,6 @@ const Home = () => {
       <section className="bg-white border-b border-gray-100 shadow-sm sticky top-16 z-30">
         <div className="max-w-6xl mx-auto px-4 py-3">
           <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-
-            {/* Location */}
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 bg-white flex-1 min-w-0 cursor-pointer hover:border-green-400 transition-colors">
               <span className="material-symbols-outlined text-[#2e7d32] text-[20px]">location_on</span>
               <select
@@ -221,18 +290,16 @@ const Home = () => {
               </select>
             </div>
 
-            {/* Date */}
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 bg-white flex-1 min-w-0 cursor-pointer hover:border-green-400 transition-colors">
               <span className="material-symbols-outlined text-[#2e7d32] text-[20px]">calendar_today</span>
               <input
                 type="text"
-                defaultValue="Wed, April 25 – Fri, April 27"
+                defaultValue="Select your preferred dates"
                 className="flex-1 text-sm text-gray-700 bg-transparent border-none outline-none cursor-pointer"
                 readOnly
               />
             </div>
 
-            {/* Duration */}
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 bg-white sm:w-36 cursor-pointer hover:border-green-400 transition-colors">
               <span className="material-symbols-outlined text-[#2e7d32] text-[20px]">schedule</span>
               <select className="flex-1 text-sm text-gray-700 bg-transparent border-none outline-none cursor-pointer">
@@ -243,9 +310,8 @@ const Home = () => {
               </select>
             </div>
 
-            {/* Search button */}
             <button
-              onClick={() => navigate('/explore')}
+              onClick={() => navigate(`/explore?city=${encodeURIComponent(location.split(',')[0])}`)}
               className="flex items-center justify-center gap-2 bg-[#e65100] hover:bg-[#bf360c] text-white px-6 py-2.5 rounded-lg font-semibold text-sm shadow transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[18px]">search</span>
@@ -254,7 +320,7 @@ const Home = () => {
           </div>
         </div>
 
-        {/* Category Chips with colored icon badges */}
+        {/* Category Chips */}
         <div className="max-w-6xl mx-auto px-4 pb-3">
           <div className="flex gap-2 overflow-x-auto hide-scrollbar">
             {chipCategories.map(chip => {
@@ -262,7 +328,10 @@ const Home = () => {
               return (
                 <button
                   key={chip.label}
-                  onClick={() => { setActiveChip(chip.label); navigate('/explore'); }}
+                  onClick={() => {
+                    setActiveChip(chip.label);
+                    navigate(chip.label === 'More' ? '/explore' : `/explore?category=${encodeURIComponent(chip.label)}`);
+                  }}
                   className={`flex-shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#2e7d32] text-white border-[#2e7d32] shadow'
@@ -300,7 +369,7 @@ const Home = () => {
             {topPicks.map(space => (
               <div
                 key={space.id}
-                onClick={() => navigate('/asset/1')}
+                onClick={() => openAsset(space)}
                 className="min-w-[190px] w-[190px] flex-shrink-0 snap-start bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer hover:shadow-md transition-shadow group"
               >
                 <div className="relative h-32 w-full">
@@ -326,7 +395,7 @@ const Home = () => {
                   </p>
                   <div className="mt-2 flex items-end justify-between">
                     <div>
-                      <span className="text-[#2e7d32] font-bold text-sm">₹ {space.price.toLocaleString('en-IN')}</span>
+                      <span className="text-[#2e7d32] font-bold text-sm">₹ {Number(space.price).toLocaleString('en-IN')}</span>
                       <span className="text-gray-400 text-xs">/{space.unit}</span>
                     </div>
                     <div className="flex items-center gap-0.5 text-[10px] text-gray-400">
@@ -334,7 +403,7 @@ const Home = () => {
                       {space.rating}
                     </div>
                   </div>
-                  <p className="text-[10px] text-green-600 font-medium mt-1">{space.availability}</p>
+                  <p className="text-[10px] text-green-600 font-medium mt-1 truncate">{space.availability}</p>
                 </div>
               </div>
             ))}
@@ -348,7 +417,7 @@ const Home = () => {
             {categories.map(cat => (
               <button
                 key={cat.label}
-                onClick={() => navigate('/explore')}
+                onClick={() => navigate(`/explore?category=${encodeURIComponent(cat.label)}`)}
                 className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 ${cat.color}`}
               >
                 <div className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center ${cat.iconBg}`}>
@@ -378,19 +447,19 @@ const Home = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {trendingSpaces.map(space => (
               <div
-                key={space.id}
-                onClick={() => navigate('/asset/1')}
+                key={`t-${space.id}`}
+                onClick={() => openAsset(space)}
                 className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer hover:shadow-md transition-shadow group"
               >
                 <div className="relative h-36 w-full">
                   <img src={space.image} alt={space.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                   <button
-                    onClick={e => { e.stopPropagation(); toggleSave(`t-${space.id}`); }}
+                    onClick={e => { e.stopPropagation(); toggleSave(space.id); }}
                     className="absolute top-2 right-2 w-7 h-7 bg-white/90 rounded-full flex items-center justify-center shadow cursor-pointer"
                   >
                     <span
-                      className={`material-symbols-outlined text-[16px] ${savedItems[`t-${space.id}`] ? 'text-red-500' : 'text-gray-400'}`}
-                      style={{ fontVariationSettings: savedItems[`t-${space.id}`] ? "'FILL' 1" : "'FILL' 0" }}
+                      className={`material-symbols-outlined text-[16px] ${savedItems[space.id] ? 'text-red-500' : 'text-gray-400'}`}
+                      style={{ fontVariationSettings: savedItems[space.id] ? "'FILL' 1" : "'FILL' 0" }}
                     >favorite</span>
                   </button>
                 </div>
@@ -402,8 +471,8 @@ const Home = () => {
                   </p>
                   <div className="mt-1.5 flex items-center justify-between">
                     <div>
-                      <span className="text-[#2e7d32] font-bold text-sm">₹ {space.price.toLocaleString('en-IN')}</span>
-                      <span className="text-gray-400 text-xs">/hour</span>
+                      <span className="text-[#2e7d32] font-bold text-sm">₹ {Number(space.price).toLocaleString('en-IN')}</span>
+                      <span className="text-gray-400 text-xs">/{space.unit || 'hour'}</span>
                     </div>
                     <div className="flex items-center gap-0.5 text-[10px] text-gray-400">
                       <span className="material-symbols-outlined text-[12px] text-yellow-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
