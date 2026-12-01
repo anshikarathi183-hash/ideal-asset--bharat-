@@ -2,19 +2,26 @@
 
 An intelligent institutional asset-utilisation platform connecting schools, colleges, libraries, labs, auditoriums, and sports complexes with individuals and organisations who need affordable spaces.
 
+## Live Deployment
+
+- **Frontend (Cloudflare Workers):** https://ideal-asset--bharat.anshikarathi183.workers.dev
+- **Backend API (Render):** https://ideal-asset-bharat-api.onrender.com
+- **Backend Health Check:** https://ideal-asset-bharat-api.onrender.com/health
+- **GitHub Repository:** https://github.com/anshikarathi183-hash/ideal-asset--bharat-
+
 ## Tech Stack
 
-- **Frontend:** React 19, Vite, Tailwind CSS, React Router
-- **Backend:** Node.js, Express 5, Mongoose 9, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `cors`, `express-validator`, `express-rate-limit`, `multer`
-- **Database:** MongoDB Atlas
-- **Deployment:** Render (Backend API) + Cloudflare Pages (Frontend SPA)
+- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router v7
+- **Backend:** Node.js (`>=20`), Express 5, Mongoose 9, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `cors`, `express-validator`, `express-rate-limit`, `multer`, `dotenv`
+- **Database:** MongoDB Atlas (`idealasset_bharat`)
+- **Deployment:** Render (Backend Web Service) + Cloudflare Workers (Frontend Static Assets)
 
 ## Project Structure
 
 ```text
 idealasset-bharat/
 ├── backend/
-│   ├── config/          # MongoDB Atlas connection manager
+│   ├── config/          # MongoDB Atlas connection manager & environment loader
 │   ├── controllers/     # Auth, Institution, Asset, Booking, Message, Dashboard logic
 │   ├── middleware/      # JWT auth, RBAC, validation, multer upload, error handling
 │   ├── models/          # User, Institution, Asset, Booking, Conversation, Message
@@ -25,7 +32,7 @@ idealasset-bharat/
 │   ├── package.json
 │   └── server.js        # Express entry point
 ├── public/
-│   └── _redirects       # Cloudflare Pages SPA fallback rule
+│   └── _headers         # Security headers for Cloudflare deployment
 ├── src/
 │   ├── context/         # AuthContext (JWT session state)
 │   ├── pages/           # Splash, Login, Home, Explore, AssetDetail, Checkout, Bookings, Messages, Profile, Dashboard
@@ -33,7 +40,7 @@ idealasset-bharat/
 │   └── App.jsx
 ├── .env.example         # Frontend environment variable template
 ├── .gitignore
-└── vite.config.js       # Local /api and /uploads dev proxy
+└── vite.config.js       # Local /api and /uploads dev proxy & production build config
 ```
 
 ## Features
@@ -45,7 +52,33 @@ idealasset-bharat/
 - **Messaging:** Direct user-to-institution conversations tied to assets and bookings with unread counts.
 - **Dashboards:** User booking summary/history and Institution earnings, pending requests, approval/rejection actions, and asset management.
 
+## Environment Variables
+
+Do **not** commit real credentials to version control. Configure secrets only in local `.env` files (gitignored) or in your Render / Cloudflare dashboards.
+
+### Backend (`idealasset-bharat/backend/.env`)
+
+| Variable | Description | Example / Notes |
+| --- | --- | --- |
+| `PORT` | HTTP port for the Express server | `5000` locally (`10000` on Render) |
+| `NODE_ENV` | Runtime environment mode | `development` locally, `production` on Render |
+| `MONGO_DB_NAME` | Database name used if omitted from `MONGO_URI` | `idealasset_bharat` |
+| `MONGO_URI` | MongoDB Atlas connection string | Set via Atlas driver URI (no `< >` brackets around password) |
+| `JWT_SECRET` | Secret key used to sign and verify JWT tokens | Long random string (e.g. 64+ chars) |
+| `CORS_ORIGIN` | Allowed frontend origin(s), comma-separated | `http://localhost:5173` locally, live Cloudflare URL in production |
+
+### Frontend (`idealasset-bharat/.env` or Cloudflare Build Variables)
+
+| Variable | Description | Example / Notes |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | Base URL of the deployed backend API | Leave empty in local dev (uses Vite proxy); set to Render URL in production |
+
 ## Local Development Setup
+
+### Prerequisites
+
+- Node.js `>=20.0.0` and npm `>=9.0.0`
+- A MongoDB Atlas cluster with your current IP allowlisted in Network Access
 
 ### 1. Backend Setup
 
@@ -55,15 +88,7 @@ npm install
 cp .env.example .env
 ```
 
-Configure `idealasset-bharat/backend/.env`:
-
-```dotenv
-PORT=5000
-NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
-MONGO_URI=your_mongodb_atlas_connection_string
-JWT_SECRET=your_long_random_secret
-```
+Update `idealasset-bharat/backend/.env` with your local values (`PORT=5000`, `NODE_ENV=development`, `CORS_ORIGIN=http://localhost:5173`, `MONGO_DB_NAME=idealasset_bharat`, your `MONGO_URI`, and a random `JWT_SECRET`).
 
 Seed sample data and start the backend:
 
@@ -100,31 +125,27 @@ Open `http://localhost:5173`. In local development, `vite.config.js` proxies `/a
 
 ### Backend on Render
 
-1. Connect this GitHub repository in Render (or import `render.yaml` from the repository root).
+1. Connect this GitHub repository in Render (or use `render.yaml` from the repository root).
 2. Service settings:
    - **Root Directory:** `idealasset-bharat/backend`
-   - **Build Command:** `npm install`
+   - **Build Command:** `npm install --production=false`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/health`
-3. Add environment variables in Render:
-   - `NODE_ENV=production`
-   - `MONGO_URI=<your MongoDB Atlas URI>`
-   - `JWT_SECRET=<random 64-byte hex string>`
-   - `CORS_ORIGIN=https://<your-cloudflare-pages-domain>`
-4. Ensure your Render outbound IPs (or Atlas Network Access allowlist) can reach your MongoDB Atlas cluster.
+3. Add environment variables in the Render dashboard (`NODE_ENV=production`, `PORT=10000`, `MONGO_DB_NAME=idealasset_bharat`, `MONGO_URI`, `JWT_SECRET`, and `CORS_ORIGIN=https://ideal-asset--bharat.anshikarathi183.workers.dev`).
+4. Ensure MongoDB Atlas Network Access allows Render's outbound connections.
 
-### Frontend on Cloudflare Pages
+### Frontend on Cloudflare Workers
 
-1. Connect this GitHub repository in Cloudflare Pages.
+1. Connect this GitHub repository in Cloudflare Workers & Pages.
 2. Build settings:
    - **Root directory:** `idealasset-bharat`
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
-3. Add environment variable in Cloudflare Pages:
-   - `VITE_API_BASE_URL=https://<your-render-backend-url>`
-4. `public/_redirects` (`/* /index.html 200`) ensures client-side React Router paths resolve cleanly.
+3. Add the build environment variable in Cloudflare:
+   - `VITE_API_BASE_URL=https://ideal-asset-bharat-api.onrender.com`
+4. Client-side React Router paths are handled natively by Cloudflare Workers Static Assets (`single-page-application` handling), and `public/_headers` applies security headers.
 
 ## Security Notes
 
-- Never commit `.env` files, database passwords, or JWT secrets.
-- Always configure production secrets directly in Render and Cloudflare Pages dashboards.
+- Never commit `.env` files, database passwords, API keys, or JWT secrets.
+- Always configure production secrets directly in the Render and Cloudflare dashboards.
