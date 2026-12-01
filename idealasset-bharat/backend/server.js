@@ -3,7 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
-require("dotenv").config();
+require("./config/loadEnv")();
 
 const { connectDatabase, closeDatabase } = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
@@ -28,7 +28,7 @@ let isShuttingDown = false;
 function getAllowedOrigins() {
   const configured = (process.env.CORS_ORIGIN || "")
     .split(",")
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   if (configured.length > 0) {
@@ -42,7 +42,8 @@ const allowedOrigins = getAllowedOrigins();
 
 const corsOptions = {
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
+    const normalizedOrigin = origin ? origin.trim().replace(/\/+$/, "") : "";
+    if (!origin || allowedOrigins.includes(normalizedOrigin)) {
       return callback(null, true);
     }
 

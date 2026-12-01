@@ -3,12 +3,29 @@ const mongoose = require("mongoose");
 let listenersAttached = false;
 
 /**
+ * Resolve MongoDB connection string from supported environment variable names
+ * and strip accidental whitespace or wrapping quotes.
+ */
+function resolveMongoUri() {
+  const raw =
+    process.env.MONGO_URI ||
+    process.env.MONGODB_URI ||
+    process.env.MONGO_URL ||
+    process.env.DATABASE_URL ||
+    "";
+
+  return raw.trim().replace(/^['"]|['"]$/g, "");
+}
+
+/**
  * Connect to MongoDB Atlas using MONGO_URI and attach lifecycle listeners once.
  */
 async function connectDatabase() {
-  const mongoUri = (process.env.MONGO_URI || "").trim();
+  const mongoUri = resolveMongoUri();
   if (!mongoUri) {
-    throw new Error("MONGO_URI environment variable is required");
+    throw new Error(
+      "MONGO_URI environment variable is required. Set MONGO_URI in Render Dashboard -> Environment -> Environment Variables (or in backend/.env locally)."
+    );
   }
 
   if (!listenersAttached) {

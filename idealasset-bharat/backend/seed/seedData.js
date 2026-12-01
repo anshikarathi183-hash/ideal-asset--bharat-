@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("../config/loadEnv")();
 const { connectDatabase, closeDatabase } = require("../config/db");
 const User = require("../models/User");
 const Institution = require("../models/Institution");
